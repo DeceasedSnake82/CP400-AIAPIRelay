@@ -36,6 +36,21 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(d.bad, 1)
 
 
+class WindowsUsbHintTest(unittest.TestCase):
+    def test_hints(self):
+        import transports as T
+        self.assertIn("no CASIO device", T.explain_windows_devices(T.parse_pnp_json("")))
+        nodrv = '{"Name":"Unknown","DeviceID":"USB\\\\VID_07CF&PID_6101\\\\1","Service":null,"Status":"Error","ConfigManagerErrorCode":28}'
+        self.assertIn("no driver", T.explain_windows_devices(T.parse_pnp_json(nodrv)))
+        self.assertIn("6101", T.explain_windows_devices(T.parse_pnp_json(nodrv)))
+        storage = '[{"Name":"Mass","DeviceID":"USB\\\\VID_07CF&PID_6102\\\\1","Service":"USBSTOR","Status":"OK","ConfigManagerErrorCode":0}]'
+        self.assertIn("USB Flash", T.explain_windows_devices(T.parse_pnp_json(storage)))
+        other = '{"Name":"C","DeviceID":"USB\\\\VID_07CF&PID_6101\\\\1","Service":"CASIOUSB","Status":"OK","ConfigManagerErrorCode":0}'
+        self.assertIn("replace the driver", T.explain_windows_devices(T.parse_pnp_json(other)))
+        self.assertIsNone(T.explain_windows_devices(None))
+        self.assertIsNone(T.parse_pnp_json("not json"))
+
+
 class TextTest(unittest.TestCase):
     def test_charmap_matches_font(self):
         with open(os.path.join(ROOT, "calc", "font_pack.h")) as f:
