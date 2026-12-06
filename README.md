@@ -31,6 +31,8 @@ word by word.
 
 ## Quick start
 
+**Windows:** unzip the `claude-chat-cp400` artifact into a folder and double-click `setup.bat` (see `windows/README.txt`).
+
 1. Download the `claude-chat-cp400` artifact from the latest [build run](../../actions/workflows/build.yml).
    It contains `calculator/ClaudeChat.hh3` and the `laptop/` bridge.
 2. Copy `ClaudeChat.hh3` to the calculator (USB storage mode). You need **Hollyhock-3 installed**, at a version

@@ -76,12 +76,13 @@ jobs:
         with:
           name: ClaudeChat-hh3
           path: dist/calculator
-      - name: Bundle calculator app + laptop bridge
+      - name: Bundle calculator app + laptop bridge (Windows layout, see windows/README.txt)
         run: |
-          mkdir -p dist/laptop
-          cp bridge/*.py bridge/requirements.txt dist/laptop/
-          rm -f dist/laptop/test_bridge.py
-          cp docs/SETUP.md dist/
+          mkdir -p dist/bridge dist/docs
+          cp windows/* dist/
+          cp bridge/*.py bridge/requirements.txt dist/bridge/
+          rm -f dist/bridge/test_bridge.py
+          cp docs/SETUP.md docs/HARDWARE.md docs/PROTOCOL.md dist/docs/
       - uses: actions/upload-artifact@v4
         with:
           name: claude-chat-cp400
