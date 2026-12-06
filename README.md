@@ -36,7 +36,8 @@ word by word.
 1. Download the `claude-chat-cp400` artifact from the latest [build run](../../actions/workflows/build.yml).
    It contains `calculator/ClaudeChat.hh3` and the `laptop/` bridge.
 2. Copy `ClaudeChat.hh3` to the calculator (USB storage mode). You need **Hollyhock-3 installed**, at a version
-   whose launcher includes the USB functions (late 2026 or newer).
+   on calculator OS 2.01.2000, 2.01.7002 or 2.01.7003. If the launcher is older than the USB support, the app
+   finds the OS's USB functions itself.
 3. On the laptop: `pip install -r requirements.txt`, sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`),
    then run `python claude_bridge.py`.
 4. Start **Claude Chat** from the Hollyhock launcher and plug in the cable. The status line under the title

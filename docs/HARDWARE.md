@@ -12,7 +12,13 @@ what is assumed and how to check each point.
   02.01.7002. The header says they "work exactly the same as the calls on the cg50", and `USB_Open` takes
   mode `0x20`.
 - Function addresses come from the launcher's symbol table at start-up. A symbol the launcher does not know keeps
-  the SDK's placeholder value `0xDEAD....`. The app detects this and shows *no USB support* instead of crashing.
+  the SDK's placeholder value `0xDEAD....`. The app detects this. If the launcher is too old to provide the USB functions, `calc/osfix.cpp`
+  identifies the OS from its build string at `0x814FFFE0` (the SDK's own "safe guard") plus the launcher-resolved
+  `LCD_Refresh`/`GetInput` addresses, and fills in the USB addresses from Hollyhock-3's `addresses.json` for OS
+  2.01.2000 or 2.01.7002. OS 2.01.7003 has no USB entry there, but every function Hollyhock lists near the USB
+  code sits at the same address as in 7002, so 7002's addresses are used. Every address must pass a check (it
+  must follow an `rts`/`jmp`, i.e. be a function start) or nothing is patched. *Menu → Link diagnostics* shows
+  the OS and where the USB functions came from. On any other OS it shows *no USB support* instead of crashing.
 - The launcher copies an app to `0x8CFF0000` and RAM ends at `0x8D000000`, so code, constants and variables
   must fit in 64 KB. (The first build was 135 KB: on the calculator everything past 64 KB read as zero, so no
   text or key labels appeared.) The fonts are now compressed and unpacked to the heap, the chat history is on
@@ -34,7 +40,7 @@ what is assumed and how to check each point.
 ## First-contact checklist
 
 1. Install `ClaudeChat.hh3`, start it **without** the cable. It should show *Connecting*, then the chat screen,
-   with a red or amber status line. If it says *no USB support*, the launcher is too old (see SETUP.md).
+   with a red or amber status line. If it says *no USB support*, open *Link diagnostics* and send a photo (it shows the OS build).
 2. Start `python claude_bridge.py --mock --hexdump` on the laptop.
 3. Plug in the cable. Then on the calculator: *Menu → Reconnect*.
 4. Watch the laptop: you want `link up: USB 07cf:....` and then `calculator connected`.

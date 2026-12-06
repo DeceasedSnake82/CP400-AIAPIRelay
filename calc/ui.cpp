@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "keyboard.h"
 #include "link.h"
+#include "osfix.h"
 
 using namespace gfx;
 
@@ -347,29 +348,57 @@ static void drawMenu() {
 static int putKV(int y, const char *k, const char *v) {
     text(font_small, 20, y, k, MUTED);
     text(font_body, 150, y - 2, v, INK);
-    return y + 24;
+    return y + 21;
 }
 
 static void drawDiag() {
     clear(BG);
     drawTitleBar("Link diagnostics");
     char b[64];
-    int y = 70;
+    int y = 66;
     y = putKV(y, "Transport", lnk::kindName(lnk::kind));
+    {
+        int n = 0;
+        const char *os = osfix::osName();
+        while (*os && n < 30) b[n++] = *os++;
+        if (osfix::os == osfix::OS_UNKNOWN && osfix::build[0]) {
+            b[n++] = ' '; b[n++] = '(';
+            for (const char *q = osfix::build; *q && n < 50; ++q) b[n++] = *q;
+            b[n++] = ')';
+        }
+        b[n] = 0;
+        y = putKV(y, "Calculator OS", b);
+    }
+    y = putKV(y, "USB functions", osfix::usbFromLauncher ? "from launcher"
+                                  : osfix::usbPatched     ? "added by app"
+                                  : osfix::badChecks      ? "address check failed"
+                                                          : "not available");
     const char *st = lnk::state == lnk::OPEN ? "open" : lnk::state == lnk::FAILED ? "open failed"
                      : lnk::state == lnk::UNSUPPORTED ? "not in this Hollyhock" : "closed";
     y = putKV(y, "Port", st);
     y = putKV(y, "Open result", lnk::statusName(lnk::stats.openCode));
     y = putKV(y, "Last write", lnk::statusName(lnk::stats.lastWriteCode));
+    if (osfix::os == osfix::OS_UNKNOWN) {
+        // unknown OS: show what the launcher resolved, so it can be added
+        int n = 0;
+        for (int sh = 28; sh >= 0; sh -= 4) b[n++] = "0123456789ABCDEF"[(osfix::lcdRefreshAddr >> sh) & 15];
+        b[n++] = ' ';
+        for (int sh = 28; sh >= 0; sh -= 4) b[n++] = "0123456789ABCDEF"[(osfix::getInputAddr >> sh) & 15];
+        b[n] = 0;
+        y = putKV(y, "OS fingerprint", b);
+    }
     y = putKV(y, "Bridge", app::s.connected ? "answering" : "silent");
     fmtInt(b, (long)lnk::stats.rxBytes); y = putKV(y, "Bytes in", b);
     fmtInt(b, (long)lnk::stats.txBytes); y = putKV(y, "Bytes out", b);
     fmtInt(b, (long)lnk::stats.txBusy); y = putKV(y, "Writes refused", b);
-    fmtInt(b, (long)app::s.framesIn); y = putKV(y, "Frames in", b);
-    fmtInt(b, (long)app::s.framesOut); y = putKV(y, "Frames out", b);
-    fmtInt(b, lnk::rxAvailable()); y = putKV(y, "RX waiting", b);
+    {
+        int n = fmtInt(b, (long)app::s.framesIn);
+        b[n++] = ' '; b[n++] = '/'; b[n++] = ' ';
+        fmtInt(b + n, (long)app::s.framesOut);
+        y = putKV(y, "Frames in / out", b);
+    }
     fmtInt(b, lnk::txFree()); y = putKV(y, "TX free", b);
-    y += 6;
+    y += 4;
     text(font_small, 20, y, "Last bytes received:", MUTED);
     y += 18;
     for (int row = 0; row < 2; ++row) {

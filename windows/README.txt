@@ -23,4 +23,4 @@ If the bridge says "no CASIO USB device"
       If a new CASIO device appeared, run install_usb_driver.bat (WinUSB) and try again.
    Send usb_probe.txt and the diagnostics screen when asking for help.
 
-The calculator needs Hollyhock-3 installed (late-2026 version with USB support).
+The calculator needs Hollyhock-3 installed, on OS 2.01.2000, 2.01.7002 or 2.01.7003.

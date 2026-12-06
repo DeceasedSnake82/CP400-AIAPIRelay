@@ -9,6 +9,7 @@
 #include "chat.h"
 #include "gfx.h"
 #include "link.h"
+#include "osfix.h"
 #include "ui.h"
 
 APP_NAME("Claude Chat")
@@ -40,7 +41,7 @@ static void connect() {
     const Kind k = lnk::kind;
     if (!supported(k)) {
         lnk::state = UNSUPPORTED;
-        app::toast(k == USB ? "This Hollyhock has no USB functions" : "No serial functions");
+        app::toast(k == USB ? "No USB for this OS - see Menu > Link diagnostics" : "No serial functions");
         return;
     }
     if (k == USB)
@@ -76,6 +77,7 @@ int main() {
         fonts::release();
         return 0;
     }
+    osfix::apply();
     app::init();
     connect();
 

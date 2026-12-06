@@ -5,8 +5,9 @@
 1. **Hollyhock-3 must be installed.** Follow the [Hollyhock-3 README](https://github.com/classpaddev/hollyhock-3)
    and check your calculator's compatibility (ABS_Date / serial number) first. Flashing is at your own risk.
    - The USB functions (`USB_Open`, `USB_Read`, `USB_Write`, ...) were added to Hollyhock-3 in Sept-Nov 2026. They
-     have addresses for OS **02.01.2000** and **02.01.7002**. If your launcher is older, the app starts but shows
-     *"no USB support"* in red. Update Hollyhock-3, or use the serial cable (section 5).
+     have addresses for OS **02.01.2000** and **02.01.7002**. If your launcher is older, the app looks the
+     functions up itself on OS 2.01.2000, 2.01.7002 and 2.01.7003 (see HARDWARE.md). On other OS versions it shows
+     *"no USB support"* in red: use the serial cable (section 5), and send a photo of *Link diagnostics*.
 2. Connect the calculator with USB, choose **USB Flash** on the calculator, and copy `ClaudeChat.hh3` to the root
    of the drive. Eject the drive on the PC before unplugging.
 3. Start it: Hollyhock launcher → **Claude Chat**.
