@@ -1,77 +1,87 @@
 # Claude Chat for the Casio fx-CP400
 
-A ChatGPT-style chat app for the **fx-CP400 / ClassPad II** (with [Hollyhock-3](https://github.com/classpaddev/hollyhock-3)).
+A ChatGPT-style chat app for the **fx-CP400 / ClassPad II**, running on [Hollyhock-3](https://github.com/classpaddev/hollyhock-3).
 You type on the calculator's touch screen. The question goes over the **USB cable** to your laptop, where a small
 Python bridge asks Claude through the Anthropic API. The answer streams back and appears on the calculator
-word by word.
+word by word. You can pick any Claude model your API key can use from the calculator's menu.
 
 ```
  fx-CP400 (ClaudeChat.hh3)          USB cable           laptop (claude_bridge.py)        Anthropic API
  ┌──────────────────────┐   frames: question ───────►  ┌──────────────────────┐  stream  ┌───────────┐
- │ chat UI, keyboard,   │ ◄─────── answer text, acks   │ history, Markdown    │ ◄──────► │  Claude   │
- │ smooth streaming     │                              │ cleanup, flow control│          └───────────┘
+ │ chat UI, keyboard,   │ ◄─────── answer text, acks   │ history, model list, │ ◄──────► │  Claude   │
+ │ model picker         │                              │ Markdown cleanup     │          └───────────┘
  └──────────────────────┘                              └──────────────────────┘
 ```
 
-![Simulator screenshots: empty chat, typing, streamed answer, follow-up, link diagnostics](docs/images/screens.png)
+![Simulator screenshots: empty chat, streaming answer, model picker, after switching model, link diagnostics](docs/images/screens.png)
 
 *Screenshots from the host simulator: the real calculator code with the bridge in `--mock` mode.*
 
-## What's in here
+## Requirements
+
+- fx-CP400 / ClassPad II (or fx-CP400+E) with **Hollyhock-3** installed, OS **2.01.2000**, **2.01.7002** or
+  **2.01.7003** (*System → Version* on the calculator)
+- a laptop (Windows is the tested path; Linux and macOS work with Python 3.10+) and a data USB cable
+- an Anthropic API account: `ant auth login` (browser sign-in) or an API key. Every question is a paid API request.
+
+## Setup on Windows (quick version)
+
+1. Download the package and unzip it into a folder:
+   **[claude-chat-cp400.zip](https://nightly.link/DeceasedSnake82/CP400-AIAPIRelay/workflows/build/claude%2Fwizardly-davinci-8rc2hc/claude-chat-cp400.zip)**
+2. Run **`setup.bat`** (Python, packages, the calculator app, Zadig, your API key).
+3. Calculator in **USB Flash** mode → run **`copy_app_to_calculator.bat`** → eject and unplug.
+4. Start **Claude Chat** on the calculator, plug in the cable (press **Clear** if it asks for a connection mode),
+   run **`install_usb_driver.bat`** and install **WinUSB** for **CESG502 (07CF 6101)**. Only once.
+5. From now on: run **`run_claude.bat`**, start Claude Chat, plug in, chat.
+
+The full guide, including Linux/macOS and troubleshooting, is in **[docs/SETUP.md](docs/SETUP.md)**.
+
+## Using it
+
+- Type on the on-screen keyboard (or the calculator keys), **EXE** sends, **Clear** stops an answer.
+- ☰ menu: **New chat**, **Model** (choose any available Claude model; remembered by the laptop), Connection
+  USB/Serial, Reconnect, Link diagnostics, Keys & help, Exit.
+- The status line under the title is green with the model name when the laptop bridge is connected.
+
+Default model: Claude Opus 5.5 at low effort. The bridge sends each model only the options it supports, so older
+models work too. Bridge options (`--effort`, `--web`, `--model`, `--mock`, ...) are listed in
+[docs/SETUP.md](docs/SETUP.md#bridge-options).
+
+## How the USB link works
+
+Hollyhock-3 exposes the OS's own USB comm functions (`USB_Open/Read/Write`, mode `0x20`, the same calls the
+fx-CG50 uses). While the app has the port open, the calculator enumerates as **CESG502, USB ID 07CF:6101**,
+a vendor-specific device; on Windows it needs the WinUSB driver so the bridge (pyusb + libusb) can open it.
+If your Hollyhock launcher is older than its USB support, the app finds the USB functions itself: it identifies
+the OS from its ROM build string and uses the addresses Hollyhock-3 publishes for that OS, after checking each one.
+Details, and what is still unverified on real hardware, are in [docs/HARDWARE.md](docs/HARDWARE.md).
+A 3-pin serial cable is supported as a fallback.
+
+## Repository layout
 
 | Path | What |
 |---|---|
-| `calc/` | Calculator app (C++17, Hollyhock-3 SDK): chat UI, touch keyboard, antialiased fonts, USB/serial link |
-| `calc/host/` | Runs the same app code on a PC: unit tests + a simulator that talks to the bridge over TCP |
-| `bridge/` | Laptop program: USB (pyusb) / serial / TCP transports, Claude streaming, tests |
-| `docs/SETUP.md` | **Start here**: install on the calculator and laptop, run it |
-| `docs/HARDWARE.md` | What is not yet verified on a real calculator, and the first-contact checklist |
+| `calc/` | Calculator app (C++17, Hollyhock-3 SDK): chat UI, touch keyboard, compressed antialiased fonts, USB/serial link, OS detection |
+| `calc/host/` | Runs the same app code on a PC: unit tests and a simulator that talks to the bridge over TCP |
+| `bridge/` | Laptop program: USB/serial/TCP transports, Claude streaming, model list, tests |
+| `windows/` | The `.bat` files of the Windows package |
+| `docs/SETUP.md` | Install and use (start here) |
+| `docs/HARDWARE.md` | Real-hardware findings and open questions |
 | `docs/PROTOCOL.md` | The byte protocol on the cable |
-| `docs/BUILD.md` | Building the `.hh3` yourself (CI already does it) |
+| `docs/BUILD.md` | Building the `.hh3` and running the tests |
 
-## Quick start
-
-**Windows:** unzip the `claude-chat-cp400` artifact into a folder and double-click `setup.bat` (see `windows/README.txt`).
-
-1. Download the `claude-chat-cp400` artifact from the latest [build run](../../actions/workflows/build.yml).
-   It contains `calculator/ClaudeChat.hh3` and the `laptop/` bridge.
-2. Copy `ClaudeChat.hh3` to the calculator (USB storage mode). You need **Hollyhock-3 installed**, at a version
-   on calculator OS 2.01.2000, 2.01.7002 or 2.01.7003. If the launcher is older than the USB support, the app
-   finds the OS's USB functions itself.
-3. On the laptop: `pip install -r requirements.txt`, sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`),
-   then run `python claude_bridge.py`.
-4. Start **Claude Chat** from the Hollyhock launcher and plug in the cable. The status line under the title
-   turns green and shows the model name.
-
-The full guide, with USB driver notes for Windows, macOS and Linux, is in [docs/SETUP.md](docs/SETUP.md).
-
-## Is USB communication actually possible?
-
-Yes, in principle. As of November 2026 the Hollyhock-3 SDK exposes the OS's own USB comm functions
-(`USB_Open/Read/Write`, the same calls the fx-CG50 uses). This app uses them in mode `0x20`. Nobody has
-published what the PC sees on the other end of that link, so the bridge does not assume a USB ID. It searches
-for any CASIO device (vendor `07cf`) with a bulk IN/OUT interface and skips the mass-storage one. The app has a
-**Link diagnostics** screen, and the bridge has `--probe` and `--hexdump`, for the first test on real hardware.
-[docs/HARDWARE.md](docs/HARDWARE.md) lists exactly what is still unverified.
-
-If USB does not work on your calculator, there is a fallback: the app can also use the **3-pin link port** with a
-USB-serial adapter (`Menu > Connection: Serial`, then `python claude_bridge.py --transport serial --port COM5`).
+CI (`.github/workflows/build.yml`) runs the host tests, the simulator end-to-end test, builds the `.hh3` (and fails
+if it exceeds the 64 KB app limit), and packages the Windows zip.
 
 ## Try it without a calculator
 
 ```bash
-make -C calc/host SDK_DIR=/path/to/hollyhock-3/sdk      # only the SDK headers are needed
-tools/e2e.sh screenshots                                 # simulator + mock bridge, writes screenshots/
+make -C calc/host test SDK_DIR=/path/to/hollyhock-3/sdk     # only the SDK headers are needed
 ```
 
-## Models and cost
-
-The default model is Claude Opus 5.5 (`claude-opus-5-5`) at low effort, for quick answers. To change it, open
-*Menu → Model* on the calculator: it lists every model your API key can use (from the Models API) and the bridge
-remembers the choice in `bridge/settings.json`. The bridge sends each model only the options it accepts
-(effort, refusal fallbacks, web search version, output limit), and the conversation carries over as plain text.
-`--model` on the command line overrides the saved choice. Use `--effort medium` for harder math and `--web` to let
-Claude search the web. Every question you send is a paid API request on your Anthropic account.
+```bash
+tools/e2e.sh screenshots                                    # simulator + mock bridge, writes screenshots/
+```
 
 ## Licence notes
 

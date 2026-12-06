@@ -25,12 +25,23 @@ what is assumed and how to check each point.
   the heap, and `make` fails if the image grows past 64 KB.
 - In normal use the CP400 shows up as USB mass storage (`07cf:6102`). That mode is not used here.
 
+## Observed on a real calculator (December 2026)
+
+- Build 1 (135 KB image) showed shapes but no text or key labels: confirmed the 64 KB limit above.
+- The installed launcher had no USB symbols ("This Hollyhock has no USB functions"). With `osfix.cpp` the app
+  found the USB functions itself and called `USB_Open(0x20)`.
+- While `USB_Open` runs, the calculator stays on *Connecting* and Windows plays its device-connected sound when the
+  cable goes in. Windows lists the device as **CESG502**, USB ID **07CF 6101**, with **no driver**, so libusb
+  cannot see it until WinUSB is installed (Zadig). The bridge now says this itself on Windows.
+- Not yet reported: whether `USB_Open` returns once WinUSB is installed and the bridge opens the device, and
+  whether bytes then pass through raw (rows 1 and 3 below).
+
 ## Assumed (please check)
 
 | # | Assumption | How to check | If it's wrong |
 |---|---|---|---|
 | 1 | `USB_Open(0x20)` returns OK (maybe only after the cable is plugged in; Clear aborts) | Calculator: *Menu → Link diagnostics*, "Open result" | Try *Reconnect* with the cable already in, or start the app before plugging in |
-| 2 | While the port is open the PC sees a CASIO device with a vendor-specific interface and one bulk IN + one bulk OUT endpoint (probably `07cf:6101`) | `python claude_bridge.py --probe` | Send the `--probe` output. `--usb-pid` / `--usb-interface` select a specific device or interface |
+| 2 | While the port is open the PC sees a CASIO device with a vendor-specific interface and one bulk IN + one bulk OUT endpoint. **Partly confirmed:** it is `07cf:6101` "CESG502"; the endpoints are not yet confirmed | `python claude_bridge.py --probe` | Send the `--probe` output. `--usb-pid` / `--usb-interface` select a specific device or interface |
 | 3 | Bytes are passed through raw (no Protocol 7.00 wrapping by the OS) | `--mock --hexdump`: you should see `a5 5a 48 08 43 50 43 48 41 54 ...` (the app's HELLO) | The framing resyncs on `A5 5A` and drops bad CRCs, so a few extra bytes are harmless. A full Protocol 7 wrapper would need an adapter in `transports.py` |
 | 4 | The OS's USB-mode dialog (USB Flash / Screen Receiver) does not take over while the app has the port open | Watch the calculator when plugging in | Plug in first, dismiss the dialog, then start the app, or the other way round |
 | 5 | `USB_PollTX()` reports free space and `USB_Write` accepts up to that much | Diagnostics: "TX free", "Writes refused" | `lnk::write` already falls back to 32-byte writes when PollTX reports 0 |
@@ -39,10 +50,12 @@ what is assumed and how to check each point.
 
 ## First-contact checklist
 
-1. Install `ClaudeChat.hh3`, start it **without** the cable. It should show *Connecting*, then the chat screen,
-   with a red or amber status line. If it says *no USB support*, open *Link diagnostics* and send a photo (it shows the OS build).
-2. Start `python claude_bridge.py --mock --hexdump` on the laptop.
-3. Plug in the cable. Then on the calculator: *Menu → Reconnect*.
+1. Install `ClaudeChat.hh3` and start it. It shows *Connecting* while `USB_Open` waits for the laptop (Clear
+   cancels and shows the chat screen with a red status line). If it says *no USB support*, open
+   *Link diagnostics* and send a photo (it shows the OS build).
+2. Windows, once: install WinUSB for CESG502 / 07CF 6101 with Zadig (`install_usb_driver.bat`).
+3. Start `python claude_bridge.py --mock --hexdump` (`test_link.bat`) on the laptop and plug in the cable. If the
+   calculator stays on *Connecting*, unplug and replug once, or press Clear and then *Menu → Reconnect*.
 4. Watch the laptop: you want `link up: USB 07cf:....` and then `calculator connected`.
 5. Type `hi` and press EXE. A mock answer should stream onto the calculator.
 6. Run without `--mock` for real answers.

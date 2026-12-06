@@ -21,12 +21,14 @@ docker run --rm -v "$PWD":/work -w /work ghcr.io/qbos07/cp-dockercross:v1.4.0 \
   sh -c 'make -j -C .deps/hollyhock-3/sdk && make -j -C calc SDK_DIR=/work/.deps/hollyhock-3/sdk'
 ```
 
-The result is `calc/ClaudeChat.hh3`.
+The result is `calc/ClaudeChat.hh3`. The build prints `app image: N of 65536 bytes` and fails above 64 KB: the
+launcher loads apps at `0x8CFF0000` and RAM ends at `0x8D000000`. Keep large buffers on the heap (`mem.h`), not in
+static arrays. The app is built with `-Os` for this reason.
 
 ## Host tests and simulator (any Linux/macOS with g++)
 
 ```bash
-make -C calc/host test
+make -C calc/host test       # core tests (protocol, wrapping, fonts, ...) and OS-detection tests (fake ROM)
 ```
 
 ```bash
@@ -42,5 +44,6 @@ from a script (see the top of `calc/host/host_main.cpp` for the commands) and wr
 
 ## Fonts
 
-`calc/font_pack.h` is generated (compressed; the app unpacks it at start): `python3 tools/gen_font.py` (needs Pillow and the Inter + DejaVu fonts).
+`calc/font_pack.h` is generated (LZSS-compressed by `tools/pack_fonts.py`; the app unpacks it into heap memory at
+start): `python3 tools/gen_font.py` (needs Pillow and the Inter + DejaVu fonts).
 Add a glyph by appending it to `EXTRA` in `bridge/charmap.py`, then regenerate.
