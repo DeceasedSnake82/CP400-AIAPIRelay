@@ -57,6 +57,13 @@ jobs:
         run: make -j -C .deps/hollyhock-3/sdk
       - name: Build ClaudeChat.hh3
         run: make -j -C calc SDK_DIR=$GITHUB_WORKSPACE/.deps/hollyhock-3/sdk
+      - name: ELF layout (debug output)
+        run: |
+          sh4a_nofpueb-elf-readelf -lSW calc/ClaudeChat.hh3
+          sh4a_nofpueb-elf-nm -n calc/ClaudeChat.elf | grep -E "font_body|ROW_LETTERS|DIRX|_start|__bss|_edata|_end$|__data" || true
+          sh4a_nofpueb-elf-g++ -print-file-name=specs; sh4a_nofpueb-elf-g++ -dumpspecs | grep -A3 -i "link\b\|startfile\|\*lib:" | head -40
+          sh4a_nofpueb-elf-ld --verbose | sed -n '1,200p' | grep -v "^ *$" | head -120
+          echo "-----BEGIN HH3 BASE64-----"; base64 -w 0 calc/ClaudeChat.hh3; echo; echo "-----END HH3 BASE64-----"
       - name: No soft-float in the binary
         continue-on-error: true
         run: make -C calc fpucheck SDK_DIR=$GITHUB_WORKSPACE/.deps/hollyhock-3/sdk
