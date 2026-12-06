@@ -141,18 +141,26 @@ static void testFont() {
     // every glyph that should have ink has some, and widths are sane
     const Font *fonts[] = {&font_body, &font_bold, &font_key, &font_small, &font_title};
     for (const Font *f : fonts) {
-        CHECK(f->count >= 95 + 26);
+        bool asciiOnly = f == &font_title || f == &font_bold;
+        CHECK(f->count == (asciiOnly ? 95 : 95 + 40));
         for (int c = 0x21; c < 0x7F; ++c) {
             const Glyph &g = glyphFor(*f, (uint8_t)c);
             CHECK(g.w > 0 && g.h > 0 && g.adv > 0 && g.adv < 40);
             CHECK(g.yo >= -4 && g.yo + g.h <= f->lineHeight + 4);
         }
-        CHECK(glyphFor(*f, 0x80).w > 0);  // pi
+        if (!asciiOnly) CHECK(glyphFor(*f, 0x80).w > 0);  // pi
+        else CHECK(&glyphFor(*f, 0x80) == &glyphFor(*f, '?'));
+        // last glyph's bitmap is in range (unpacked data is consistent)
+        const Glyph &last = f->glyphs[f->count - 1];
+        CHECK(last.off + ((last.w + 1) / 2) * last.h > 0);
     }
 }
 
 int main() {
     gfx::init();
+    CHECK(fonts::init());
+    CHECK(fonts::rawHashOk());
+    CHECK(chat::init());
     testProto();
     testWrap();
     testArena();

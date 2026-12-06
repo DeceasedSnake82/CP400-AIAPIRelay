@@ -2,8 +2,6 @@
 
 #include <sdk/os/lcd.h>
 
-#include "font_data.h"
-
 namespace gfx {
 
 uint16_t *vram;

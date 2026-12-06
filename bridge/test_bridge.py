@@ -38,12 +38,13 @@ class ProtocolTest(unittest.TestCase):
 
 class TextTest(unittest.TestCase):
     def test_charmap_matches_font(self):
-        with open(os.path.join(ROOT, "calc", "font_data.h")) as f:
+        with open(os.path.join(ROOT, "calc", "font_pack.h")) as f:
             src = f.read()
-        counts = [int(n) for n in re.findall(r"Glyph font_\w+_glyphs\[(\d+)\]", src)]
-        self.assertTrue(counts)
-        for n in counts:
-            self.assertEqual(n, 95 + len(charmap.EXTRA), "regenerate calc/font_data.h (tools/gen_font.py)")
+        fonts = dict((name, int(n)) for n, name in re.findall(r"\{\d+, \d+, (\d+), \d+\},  // (\w+)", src))
+        self.assertEqual(len(fonts), 5)
+        for name, n in fonts.items():
+            want = 95 if name in ("font_title", "font_bold") else 95 + len(charmap.EXTRA)
+            self.assertEqual(n, want, "regenerate calc/font_pack.h (tools/gen_font.py)")
 
     def test_to_calc(self):
         self.assertEqual(P.to_calc("a “b” — π"), b'a "b" \x99 \x80')

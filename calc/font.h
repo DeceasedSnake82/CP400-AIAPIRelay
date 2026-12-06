@@ -18,7 +18,14 @@ struct Font {
     const uint8_t *bits;
 };
 
-extern const Font font_body, font_bold, font_key, font_small, font_title;
+// Unpacked from font_pack.h into heap memory by fonts::init() (see tools/pack_fonts.py).
+extern Font font_body, font_bold, font_key, font_small, font_title;
+
+namespace fonts {
+bool init();     // false if out of memory
+void release();
+bool rawHashOk();  // tests: unpacked bytes match the packer's input
+}
 
 // Characters: 0x20-0x7E are ASCII, 0x80+ are the extra symbols (bridge/charmap.py).
 namespace ch {

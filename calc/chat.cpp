@@ -1,12 +1,27 @@
 #include "chat.h"
 #include "gfx.h"
+#include "mem.h"
 
 namespace chat {
 
 Msg msgs[MAX_MSGS];
 int count = 0;
-char arena[ARENA];
+char *arena = nullptr;
 static uint32_t used = 0;
+
+bool init() {
+    if (!arena) arena = (char *)memAlloc(ARENA);
+    used = 0;
+    count = 0;
+    return arena != nullptr;
+}
+
+void release() {
+    memFree(arena);
+    arena = nullptr;
+    used = 0;
+    count = 0;
+}
 
 void clear() {
     count = 0;

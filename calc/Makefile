@@ -7,12 +7,14 @@ ifndef SDK_DIR
 $(error Set SDK_DIR to the built hollyhock-3 sdk folder (contains libsdk.a and include/))
 endif
 
-FUNCTION_FLAGS = -flto -ffat-lto-objects -ffunction-sections -fdata-sections -O2 -gdwarf-5
+FUNCTION_FLAGS = -flto -ffat-lto-objects -ffunction-sections -fdata-sections -O2 -gdwarf-5 \
+                 -fno-asynchronous-unwind-tables -fno-unwind-tables
 CXX      := sh4a_nofpueb-elf-g++
 CXXFLAGS := $(FUNCTION_FLAGS) -std=gnu++17 -Wall -Wextra -fno-exceptions -fno-rtti -I $(SDK_DIR)/include/
 LDFLAGS  := $(FUNCTION_FLAGS) -Wl,--gc-sections -L$(SDK_DIR)
 STRIP    := sh4a_nofpueb-elf-strip
 OBJDUMP  := sh4a_nofpueb-elf-objdump
+NM       := sh4a_nofpueb-elf-nm
 
 SOURCES := $(wildcard *.cpp)
 OBJECTS := $(SOURCES:.cpp=.o)
@@ -22,7 +24,13 @@ all: $(APP_NAME).hh3
 $(APP_NAME).elf: $(OBJECTS) $(SDK_DIR)/libsdk.a
 	$(CXX) -Wl,-Map $@.map -o $@ $(LDFLAGS) $(OBJECTS) -lsdk
 
+# The launcher copies the app to 0x8CFF0000 and RAM ends at 0x8D000000: code, constants and variables
+# (everything up to _end) must fit in those 64 KB. Anything past it reads as zero on the calculator.
 $(APP_NAME).hh3: $(APP_NAME).elf
+	@end=$$($(NM) $< | awk '$$3 == "_end" { print $$1 }'); \
+	  used=$$(( 0x$$end - 0x8CFF0000 )); \
+	  echo "app image: $$used of 65536 bytes (code + data + bss)"; \
+	  if [ $$used -gt 65536 ]; then echo "error: app is larger than 64 KB and will not work"; exit 1; fi
 	$(STRIP) -o $@ $<
 
 %.o: %.cpp *.h

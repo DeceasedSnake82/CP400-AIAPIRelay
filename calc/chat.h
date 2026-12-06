@@ -22,8 +22,10 @@ constexpr uint32_t ARENA = 48 * 1024;
 
 extern Msg msgs[MAX_MSGS];
 extern int count;
-extern char arena[ARENA];
+extern char *arena;  // ARENA bytes on the heap (the app image must stay under 64 KB)
 
+bool init();  // allocates the arena; false if out of memory
+void release();
 void clear();
 // Adds a message and returns its index.
 int add(Role r, const char *text, int len);

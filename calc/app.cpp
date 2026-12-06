@@ -15,7 +15,7 @@ Layout L;
 
 // ---------------------------------------------------------------- output queue
 
-static uint8_t outq[4096];
+static uint8_t outq[2048];
 static int outHead = 0, outLen = 0;
 
 static bool queueFrame(uint8_t type, const uint8_t *payload, int len) {

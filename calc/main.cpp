@@ -6,6 +6,7 @@
 #include <sdk/os/misc.h>
 
 #include "app.h"
+#include "chat.h"
 #include "gfx.h"
 #include "link.h"
 #include "ui.h"
@@ -53,8 +54,28 @@ static void connect() {
     else app::toast("Could not open the port (see menu > diagnostics)");
 }
 
+// Shown if the heap allocations fail (no fonts yet, so no text): a red screen until a key is pressed.
+static void outOfMemory() {
+    gfx::clear(gfx::rgb(200, 40, 40));
+    LCD_Refresh();
+    for (;;) {
+        struct Input_Event ev;
+        uint8_t *p = reinterpret_cast<uint8_t *>(&ev);
+        for (unsigned i = 0; i < sizeof(ev); ++i) p[i] = 0;
+        GetInput(&ev, 0, 0x10);
+        if (ev.type == EVENT_KEY && ev.data.key.direction == KEY_PRESSED) return;
+        if (ev.type == EVENT_NONE) sleepMs(20);
+    }
+}
+
 int main() {
     gfx::init();
+    if (!fonts::init() || !chat::init()) {
+        outOfMemory();
+        chat::release();
+        fonts::release();
+        return 0;
+    }
     app::init();
     connect();
 
@@ -101,5 +122,7 @@ int main() {
         }
     }
     lnk::close();
+    chat::release();
+    fonts::release();
     return 0;
 }

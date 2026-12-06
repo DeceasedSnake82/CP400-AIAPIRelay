@@ -4,7 +4,7 @@ The calculator font covers printable ASCII (0x20-0x7E) plus the extra glyphs
 below, which travel over the link as single bytes 0x80 and up. Everything else
 is transliterated to ASCII by the bridge before it is sent.
 
-tools/gen_font.py reads EXTRA to build calc/font_data.h, so the byte values
+tools/gen_font.py reads EXTRA to build calc/font_pack.h, so the byte values
 here and on the calculator always match. Append new symbols at the end only.
 """
 

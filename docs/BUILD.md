@@ -42,5 +42,5 @@ from a script (see the top of `calc/host/host_main.cpp` for the commands) and wr
 
 ## Fonts
 
-`calc/font_data.h` is generated: `python3 tools/gen_font.py` (needs Pillow and the Inter + DejaVu fonts).
+`calc/font_pack.h` is generated (compressed; the app unpacks it at start): `python3 tools/gen_font.py` (needs Pillow and the Inter + DejaVu fonts).
 Add a glyph by appending it to `EXTRA` in `bridge/charmap.py`, then regenerate.
