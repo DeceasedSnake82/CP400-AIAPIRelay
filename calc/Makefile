@@ -7,7 +7,7 @@ ifndef SDK_DIR
 $(error Set SDK_DIR to the built hollyhock-3 sdk folder (contains libsdk.a and include/))
 endif
 
-FUNCTION_FLAGS = -flto -ffat-lto-objects -ffunction-sections -fdata-sections -O2 -gdwarf-5 \
+FUNCTION_FLAGS = -flto -ffat-lto-objects -ffunction-sections -fdata-sections -Os -gdwarf-5 \
                  -fno-asynchronous-unwind-tables -fno-unwind-tables
 CXX      := sh4a_nofpueb-elf-g++
 CXXFLAGS := $(FUNCTION_FLAGS) -std=gnu++17 -Wall -Wextra -fno-exceptions -fno-rtti -I $(SDK_DIR)/include/
