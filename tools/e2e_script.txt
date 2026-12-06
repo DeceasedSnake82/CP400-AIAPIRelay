@@ -25,9 +25,17 @@ shot 07_scrolled
 tap 28 28
 wait 200
 shot 08_menu
-tap 160 300
+tap 160 330
 wait 300
 shot 09_diag
 key CLEAR
+tap 28 28
+wait 200
+tap 160 184
+wait 600
+shot 10_models
+tap 160 184
+wait 400
+shot 11_switched
 tap 200 480
 wait 200

@@ -66,8 +66,11 @@ tools/e2e.sh screenshots                                 # simulator + mock brid
 
 ## Models and cost
 
-The default model is Claude Opus 5.5 (`claude-opus-5-5`) at low effort, for quick answers.
-Use `--model claude-sonnet-5-5` for a cheaper model, `--effort medium` for harder math, and `--web` to let
+The default model is Claude Opus 5.5 (`claude-opus-5-5`) at low effort, for quick answers. To change it, open
+*Menu → Model* on the calculator: it lists every model your API key can use (from the Models API) and the bridge
+remembers the choice in `bridge/settings.json`. The bridge sends each model only the options it accepts
+(effort, refusal fallbacks, web search version, output limit), and the conversation carries over as plain text.
+`--model` on the command line overrides the saved choice. Use `--effort medium` for harder math and `--web` to let
 Claude search the web. Every question you send is a paid API request on your Anthropic account.
 
 ## Licence notes

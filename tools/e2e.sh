@@ -13,6 +13,7 @@ sleep 0.5
 "$ROOT/calc/host/cpchat_sim" "$ROOT/tools/e2e_script.txt" "$PORT" "$OUT"
 grep -q 'you   > Hello Claude! What is 2+2?' "$OUT/bridge.log"
 grep -q 'you   > x^2 + 3x = 10, solve it' "$OUT/bridge.log"
+grep -q 'model changed to claude-sonnet-5-5' "$OUT/bridge.log"
 if python3 -c 'import PIL' 2>/dev/null; then
   python3 - "$OUT" <<'PY'
 import glob, os, sys

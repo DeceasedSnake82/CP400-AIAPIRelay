@@ -6,6 +6,7 @@
 #include "font.h"
 #include "gfx.h"
 #include "link.h"
+#include "mem.h"
 #include "proto.h"
 
 namespace app {
@@ -61,7 +62,11 @@ static void markChatChanged() { s.dirty = true; }
 
 // ---------------------------------------------------------------- init / layout
 
+ModelList *models = nullptr;
+
 void init() {
+    if (!models) models = (ModelList *)memAlloc(sizeof(ModelList));
+    if (models) { models->total = models->got = 0; models->cur = -1; models->loading = false; }
     s = State{};
     s.kbVisible = true;
     s.touchKey = -1;
@@ -73,6 +78,11 @@ void init() {
     kb::layer = kb::LETTERS;
     kb::shift = 1;
     computeLayout();
+}
+
+void release() {
+    memFree(models);
+    models = nullptr;
 }
 
 void computeLayout() {
@@ -201,12 +211,49 @@ static uint8_t keyChar(uint16_t code) {
     }
 }
 
-static const int MENU_ITEMS = 7;
+// ---------------------------------------------------------------- model choice
+
+void openModels() {
+    s.screen = MODELS;
+    s.modelTop = 0;
+    s.modelSel = 0;
+    if (!models) return;
+    if (s.connected && lnk::state == lnk::OPEN) {
+        models->total = models->got = 0;
+        models->cur = -1;
+        models->loading = true;
+        queueFrame(proto::C_MODELS);
+    }
+}
+
+static void showModelRow(int i) {
+    if (i < s.modelTop) s.modelTop = i;
+    if (i >= s.modelTop + MODEL_ROWS) s.modelTop = i - MODEL_ROWS + 1;
+}
+
+void chooseModel(int i) {
+    if (!models || i < 0 || i >= models->got) return;
+    int n = 0;
+    while (n < (int)sizeof(models->id[0]) && models->id[i][n]) ++n;
+    if (!s.connected || !queueFrame(proto::C_MODEL, reinterpret_cast<const uint8_t *>(models->id[i]), n)) {
+        toast("Not connected to the laptop");
+        return;
+    }
+    models->cur = (int8_t)i;
+    char t[64];
+    copyStr(t, sizeof(t), "Model: ");
+    int k = 0;
+    while (t[k]) ++k;
+    copyStr(t + k, sizeof(t) - k, models->name[i]);
+    toast(t);
+    s.screen = CHAT;
+}
 
 static void menuActivate(int i) {
     switch (i) {
     case 0: newChat(); break;
-    case 1: {
+    case 1: openModels(); break;
+    case 2: {
         lnk::Kind k = lnk::kind == lnk::USB ? lnk::SERIAL : lnk::USB;
         lnk::close();
         lnk::kind = k;
@@ -215,10 +262,10 @@ static void menuActivate(int i) {
         s.screen = CHAT;
         break;
     }
-    case 2: s.wantConnect = true; s.screen = CHAT; break;
-    case 3: s.screen = DIAG; break;
-    case 4: s.screen = HELP; break;
-    case 5: s.wantQuit = true; break;
+    case 3: s.wantConnect = true; s.screen = CHAT; break;
+    case 4: s.screen = DIAG; break;
+    case 5: s.screen = HELP; break;
+    case 6: s.wantQuit = true; break;
     default: s.screen = CHAT; break;
     }
     s.dirty = true;
@@ -239,6 +286,15 @@ void onKey(uint16_t code) {
         if (code == KEYCODE_UP) s.menuSel = (s.menuSel + MENU_ITEMS - 1) % MENU_ITEMS;
         else if (code == KEYCODE_DOWN) s.menuSel = (s.menuSel + 1) % MENU_ITEMS;
         else if (code == KEYCODE_EXE) menuActivate(s.menuSel);
+        return;
+    }
+    if (s.screen == MODELS) {
+        int n = models ? models->got : 0;
+        if (code == KEYCODE_UP && n) s.modelSel = (s.modelSel + n - 1) % n;
+        else if (code == KEYCODE_DOWN && n) s.modelSel = (s.modelSel + 1) % n;
+        else if (code == KEYCODE_EXE && n) { chooseModel(s.modelSel); return; }
+        else if (code == KEYCODE_BACKSPACE) { s.screen = CHAT; return; }
+        showModelRow(s.modelSel);
         return;
     }
     if (s.screen != CHAT) {
@@ -299,9 +355,25 @@ void onTouch(int dir, int x, int y) {
     s.dirty = true;
     if (s.screen == MENU) {
         if (dir != TOUCH_UP) return;
-        // items start at y = 120, 52 px each (see ui.cpp)
-        if (y >= 120 && y < 120 + MENU_ITEMS * 52) menuActivate((y - 120) / 52);
+        if (y >= MENU_TOP && y < MENU_TOP + MENU_ITEMS * MENU_ROW) menuActivate((y - MENU_TOP) / MENU_ROW);
         else if (y < HEADER_H) s.screen = CHAT;
+        return;
+    }
+    if (s.screen == MODELS) {
+        if (dir != TOUCH_UP) return;
+        int n = models ? models->got : 0;
+        if (y >= BUTTON_Y - 6) {
+            if (x < 160) s.screen = CHAT;
+            else if (n > MODEL_ROWS) {  // next page, wrapping to the top
+                s.modelTop = s.modelTop + MODEL_ROWS >= n ? 0 : s.modelTop + MODEL_ROWS;
+                s.modelSel = s.modelTop;
+            } else if (!models || !models->loading) openModels();  // refresh
+        } else if (y >= MODEL_TOP && y < MODEL_TOP + MODEL_ROWS * MODEL_ROW) {
+            int i = s.modelTop + (y - MODEL_TOP) / MODEL_ROW;
+            if (i < n) chooseModel(i);
+        } else if (y < HEADER_H) {
+            s.screen = CHAT;
+        }
         return;
     }
     if (s.screen == DIAG || s.screen == HELP) {
@@ -427,6 +499,29 @@ static void handleFrame(const proto::Frame &f) {
     case proto::L_HELLO:
         copyStr(s.model, sizeof(s.model), reinterpret_cast<const char *>(f.data), f.len);
         s.dirty = true;
+        break;
+    case proto::L_MODEL:
+        if (models && f.len >= 4 && f.data[0] < MAX_MODELS) {
+            int i = f.data[0];
+            models->total = f.data[1] < MAX_MODELS ? f.data[1] : MAX_MODELS;
+            const char *p = reinterpret_cast<const char *>(f.data + 3);
+            int idLen = 0;
+            while (3 + idLen < f.len && p[idLen]) ++idLen;
+            copyStr(models->id[i], sizeof(models->id[i]), p, idLen);
+            int nameAt = 3 + idLen + 1;
+            if (nameAt < f.len)
+                copyStr(models->name[i], sizeof(models->name[i]), p + idLen + 1, f.len - nameAt);
+            else
+                copyStr(models->name[i], sizeof(models->name[i]), models->id[i]);
+            if (i + 1 > models->got) models->got = (uint8_t)(i + 1);
+            if (f.data[2] & 1) {
+                models->cur = (int8_t)i;
+                s.modelSel = i;
+                showModelRow(i);
+            }
+            if (models->got >= models->total) models->loading = false;
+            s.dirty = true;
+        }
         break;
     case proto::L_PONG:
         break;

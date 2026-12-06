@@ -10,7 +10,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import charmap  # noqa: E402
 import claude_bridge as B  # noqa: E402
+import models as M  # noqa: E402
 import protocol as P  # noqa: E402
+import tempfile  # noqa: E402
+
+# keep the tests away from a real bridge/settings.json
+_TMP = tempfile.mkdtemp()
+M._settings_path = lambda: os.path.join(_TMP, "settings.json")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -254,6 +260,76 @@ class ClaudePathTest(unittest.TestCase):
         self.assertIn(b"network down", [p for f, p in frames if f == P.L_ERROR][0])
         time.sleep(0.05)
         self.assertEqual(s.history, [])
+
+
+class ModelTest(unittest.TestCase):
+    def test_parse_ids(self):
+        self.assertEqual(M.parse_model_id("claude-opus-5-5"), ("opus", 5.5, "claude-opus-5-5"))
+        self.assertEqual(M.parse_model_id("claude-3-5-haiku-20241022"), ("haiku", 3.5, "claude-3-5-haiku"))
+        self.assertEqual(M.parse_model_id("claude-sonnet-4-20250514"), ("sonnet", 4.0, "claude-sonnet-4"))
+        self.assertEqual(M.parse_model_id("claude-fable-5"), ("fable", 5.0, "claude-fable-5"))
+
+    def test_request_options(self):
+        o = M.request_options("claude-opus-5-5", effort="low", web=True)
+        self.assertEqual(o["fallbacks"], "default")
+        self.assertEqual(o["output_config"], {"effort": "low"})
+        self.assertEqual(o["tools"][0]["type"], "web_search_20260318")
+        o = M.request_options("claude-haiku-4-5", effort="low", web=True, max_tokens=16000, model_max=64000)
+        self.assertNotIn("output_config", o)   # Haiku 4.5 rejects effort
+        self.assertNotIn("fallbacks", o)
+        self.assertNotIn("betas", o)
+        self.assertEqual(o["tools"][0]["type"], "web_search_20250305")
+        o = M.request_options("claude-opus-4-6", effort="xhigh")
+        self.assertEqual(o["output_config"], {"effort": "high"})  # no xhigh before 4.7
+        o = M.request_options("claude-3-haiku-20240307", max_tokens=16000)
+        self.assertEqual(o["max_tokens"], 4096)
+        o = M.request_options("claude-sonnet-5-5", fallback=False)
+        self.assertNotIn("fallbacks", o)
+
+    def test_saved_model(self):
+        self.assertIsNone(M.load_saved_model())
+        M.save_model("claude-haiku-5-5")
+        self.assertEqual(M.load_saved_model(), "claude-haiku-5-5")
+        self.assertEqual(B.parse_args([]).model, "claude-haiku-5-5")
+        self.assertEqual(B.parse_args(["--model", "claude-opus-5-5"]).model, "claude-opus-5-5")
+        os.remove(M._settings_path())
+
+    def test_flatten_history(self):
+        from types import SimpleNamespace as NS
+        h = [{"role": "user", "content": "q"},
+             {"role": "assistant", "content": [NS(type="thinking", thinking=""), NS(type="text", text="a1"),
+                                               NS(type="server_tool_use"), NS(type="text", text=" a2")]}]
+        self.assertEqual(B.flatten_history(h), [{"role": "user", "content": "q"},
+                                                {"role": "assistant", "content": "a1 a2"}])
+
+    def test_list_and_choose_model(self):
+        from types import SimpleNamespace as NS
+        listed = [NS(id="claude-opus-5-5", display_name="Claude Opus 5.5", max_tokens=128000),
+                  NS(id="claude-haiku-4-5", display_name="Claude Haiku 4.5", max_tokens=64000)]
+        ev = NS(type="content_block_delta", delta=NS(type="text_delta", text="ok"))
+        fake = FakeMessages([FakeStream([ev], NS(stop_reason="end_turn", content=[NS(type="text", text="ok")]))])
+        args = B.parse_args([])
+        t = FakeTransport()
+        s = B.Session(args, t)
+        s.history = [{"role": "user", "content": "earlier"},
+                     {"role": "assistant", "content": [NS(type="thinking"), NS(type="text", text="before")]}]
+        s.answer.client = NS(models=NS(list=lambda: listed), beta=NS(messages=fake))
+        t.inbox += P.encode(P.C_MODELS)
+        frames = SessionTest.run_session(self, s, t, lambda fr: sum(f == P.L_MODEL for f, _ in fr) == 2)
+        entries = [p for f, p in frames if f == P.L_MODEL]
+        self.assertEqual(entries[0], bytes([0, 2, 1]) + b"claude-opus-5-5\0Opus 5.5")
+        self.assertEqual(entries[1], bytes([1, 2, 0]) + b"claude-haiku-4-5\0Haiku 4.5")
+        t.inbox += P.encode(P.C_MODEL, b"claude-haiku-4-5")
+        frames = SessionTest.run_session(self, s, t, lambda fr: (P.L_HELLO, b"Haiku 4.5") in fr)
+        self.assertEqual(M.load_saved_model(), "claude-haiku-4-5")
+        t.inbox += P.encode(P.C_TEXT, b"q") + P.encode(P.C_SEND)
+        SessionTest.run_session(self, s, t, lambda fr: any(f == P.L_END for f, _ in fr))
+        kw = fake.calls[0]
+        self.assertEqual(kw["model"], "claude-haiku-4-5")
+        self.assertNotIn("fallbacks", kw)
+        self.assertNotIn("output_config", kw)
+        self.assertEqual(kw["messages"][1], {"role": "assistant", "content": "before"})  # flattened
+        os.remove(M._settings_path())
 
 
 if __name__ == "__main__":

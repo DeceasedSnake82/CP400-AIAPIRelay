@@ -124,6 +124,7 @@ int main() {
         }
     }
     lnk::close();
+    app::release();
     chat::release();
     fonts::release();
     return 0;

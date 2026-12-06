@@ -322,27 +322,68 @@ static void drawButton(int x, int y, int w, int h, const char *label, bool prima
     textCentered(font_bold, x + w / 2, y + (h - font_bold.lineHeight) / 2, label, primary ? WHITE : INK);
 }
 
+static void joinStr(char *out, int cap, const char *a, const char *b) {
+    int n = 0;
+    for (const char *p = a; *p && n < cap - 1; ++p) out[n++] = *p;
+    for (const char *p = b; *p && n < cap - 1; ++p) out[n++] = *p;
+    out[n] = 0;
+}
+
 static void drawMenu() {
     clear(BG);
     drawTitleBar("Menu");
-    const char *items[7] = {"New chat", nullptr, "Reconnect", "Link diagnostics", "Keys & help", "Exit", "Back"};
-    char conn[40];
-    {
-        const char *a = "Connection: ";
-        const char *b = lnk::kindName(lnk::kind);
-        int n = 0;
-        for (const char *p = a; *p; ++p) conn[n++] = *p;
-        for (const char *p = b; *p; ++p) conn[n++] = *p;
-        conn[n] = 0;
-        items[1] = conn;
+    char model[64], conn[40];
+    joinStr(model, sizeof(model), "Model: ", app::s.model[0] ? app::s.model : "choose");
+    joinStr(conn, sizeof(conn), "Connection: ", lnk::kindName(lnk::kind));
+    const char *items[app::MENU_ITEMS] = {"New chat", model, conn, "Reconnect",
+                                          "Link diagnostics", "Keys & help", "Exit", "Back"};
+    text(font_small, 24, 84, "Tap an item, or use the arrows and EXE", MUTED);
+    for (int i = 0; i < app::MENU_ITEMS; ++i) {
+        int y = app::MENU_TOP + i * app::MENU_ROW;
+        if (i == app::s.menuSel) roundRect(12, y + 2, W - 24, app::MENU_ROW - 4, 14, BUBBLE);
+        text(font_body, 28, y + (app::MENU_ROW - font_body.lineHeight) / 2, items[i], i == 6 ? RED : INK);
+        hline(24, y + app::MENU_ROW - 1, W - 48, LINE);
     }
-    text(font_small, 24, 92, "Tap an item, or use the arrows and EXE", MUTED);
-    for (int i = 0; i < 7; ++i) {
-        int y = 120 + i * 52;
-        if (i == app::s.menuSel) roundRect(12, y + 2, W - 24, 48, 14, BUBBLE);
-        text(font_body, 28, y + 16, items[i], i == 5 ? RED : INK);
-        hline(24, y + 51, W - 48, LINE);
+}
+
+static void drawModels() {
+    clear(BG);
+    drawTitleBar("Model");
+    const app::ModelList *m = app::models;
+    int n = m ? m->got : 0;
+    const char *msg = nullptr;
+    if (!m) msg = "Not enough memory for the list";
+    else if (!app::s.connected && n == 0) msg = "Connect to the laptop first";
+    else if (m->loading && n == 0) msg = "Loading models from the laptop...";
+    else if (n == 0) msg = "The laptop sent no models";
+    if (msg) {
+        textCentered(font_body, 160, 220, msg, MUTED);
+    } else {
+        for (int r = 0; r < app::MODEL_ROWS; ++r) {
+            int i = app::s.modelTop + r;
+            if (i >= n) break;
+            int y = app::MODEL_TOP + r * app::MODEL_ROW;
+            if (i == app::s.modelSel) roundRect(10, y + 2, W - 20, app::MODEL_ROW - 4, 14, BUBBLE);
+            bool cur = i == m->cur;
+            if (cur) disc(26, y + app::MODEL_ROW / 2, 5, ACCENT);
+            text(cur ? font_bold : font_body, 40, y + 6, m->name[i], INK);
+            text(font_small, 40, y + 27, m->id[i], MUTED);
+            hline(24, y + app::MODEL_ROW - 1, W - 48, LINE);
+        }
+        if (n > app::MODEL_ROWS) {
+            char b[32];
+            int k = fmtInt(b, app::s.modelTop + 1);
+            b[k++] = '-';
+            int last = app::s.modelTop + app::MODEL_ROWS < n ? app::s.modelTop + app::MODEL_ROWS : n;
+            k += fmtInt(b + k, last);
+            joinStr(b + k, (int)sizeof(b) - k, " of ", "");
+            while (b[k]) ++k;
+            fmtInt(b + k, n);
+            textCentered(font_small, 160, app::MODEL_TOP + app::MODEL_ROWS * app::MODEL_ROW + 4, b, MUTED);
+        }
     }
+    drawButton(16, app::BUTTON_Y, 136, 44, "Back", false);
+    drawButton(168, app::BUTTON_Y, 136, 44, n > app::MODEL_ROWS ? "More" : "Refresh", true);
 }
 
 static int putKV(int y, const char *k, const char *v) {
@@ -447,6 +488,7 @@ void render() {
     if (app::s.screen == app::MENU) drawMenu();
     else if (app::s.screen == app::DIAG) drawDiag();
     else if (app::s.screen == app::HELP) drawHelp();
+    else if (app::s.screen == app::MODELS) drawModels();
     else {
         clear(BG);
         drawChat();

@@ -22,11 +22,12 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import models as M  # noqa: E402
 import protocol as P  # noqa: E402
 from transports import (CASIO_VID, SerialTransport, TcpTransport, TransportClosed,  # noqa: E402
                         TransportUnavailable, UsbTransport, describe_usb)
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = M.DEFAULT_MODEL
 
 SYSTEM_PROMPT = """\
 You are Claude, chatting with someone through a Casio fx-CP400 graphing calculator. Their \
@@ -154,21 +155,19 @@ class Answerer:
         client = self._client()
         a = self.args
         messages = list(history)
-        kwargs = dict(model=a.model, max_tokens=a.max_tokens, system=a.system,
-                      output_config={"effort": a.effort})
-        if a.web:
-            kwargs["tools"] = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 3}]
-        if not a.no_fallback:
-            kwargs["betas"] = ["server-side-fallback-2026-07-01"]
-            kwargs["fallbacks"] = "default"
+        kwargs = M.request_options(a.model, effort=a.effort, web=a.web, fallback=not a.no_fallback,
+                                   max_tokens=a.max_tokens, model_max=a.model_max_tokens)
+        kwargs["system"] = a.system
         api = client.beta.messages
 
         for _ in range(4):  # loop only for pause_turn (long server-tool turns)
             try:
                 manager = api.stream(messages=messages, **kwargs)
             except TypeError:
+                if "fallbacks" not in kwargs:
+                    raise
                 # an older SDK without the `fallbacks` keyword: send it as a raw body field
-                kwargs.setdefault("extra_body", {})["fallbacks"] = kwargs.pop("fallbacks", "default")
+                kwargs.setdefault("extra_body", {})["fallbacks"] = kwargs.pop("fallbacks")
                 manager = api.stream(messages=messages, **kwargs)
             with manager as stream:
                 for event in stream:
@@ -194,6 +193,23 @@ class Answerer:
 
 # ---------------------------------------------------------------- session with one calculator
 
+def flatten_history(history):
+    """Text-only copy of the conversation, so it can continue on a different model
+    (thinking and server-tool blocks of one model are not valid input for every other model)."""
+    out = []
+    for msg in history:
+        content = msg["content"]
+        if not isinstance(content, str):
+            parts = []
+            for block in content:
+                btype = getattr(block, "type", None) or (block.get("type") if isinstance(block, dict) else None)
+                if btype == "text":
+                    parts.append(getattr(block, "text", None) or (block.get("text", "") if isinstance(block, dict) else ""))
+            content = "".join(parts).strip() or "(no answer)"
+        out.append({"role": msg["role"], "content": content})
+    return out
+
+
 class Session:
     def __init__(self, args, transport):
         self.args = args
@@ -208,6 +224,9 @@ class Session:
         self.lock = threading.Lock()
         self.streaming = False
         self.awaiting_record = False
+        self.models = None          # cached model list (dicts: id, name, max_tokens)
+        self.models_loading = False
+        self.models_wanted = False  # the calculator is waiting for the list
 
     def send(self, ftype, payload=b""):
         self.outbuf += P.encode(ftype, payload)
@@ -275,10 +294,58 @@ class Session:
             if self.answer.busy():
                 self.answer.stop()
                 log("answer stopped by the calculator")
+        elif ftype == P.C_MODELS:
+            self.models_wanted = True
+            if self.models is None and not self.models_loading:
+                self.models_loading = True
+                threading.Thread(target=self._load_models, daemon=True).start()
+        elif ftype == P.C_MODEL:
+            self._choose_model(payload.decode("ascii", "replace").strip("\0 "))
         elif ftype == P.C_ACK:
             if len(payload) >= 2:
                 self.unacked = max(0, self.unacked - ((payload[0] << 8) | payload[1]))
                 self.last_ack = time.time()
+
+    # -- model selection
+    def _load_models(self):
+        """Worker thread: fetch the model list once (the Models API, or the built-in list)."""
+        models = None
+        if not self.args.mock:
+            try:
+                models = M.fetch_models(self.answer._client())
+                log(f"{len(models)} models available to this API key")
+            except Exception as e:  # no network, old SDK, no key: offer the built-in list
+                log("could not list models from the API, using the built-in list:", self.answer._describe_error(e))
+        if not models:
+            models = M.fallback_list()
+        if not any(m["id"] == self.args.model for m in models):
+            models.insert(0, {"id": self.args.model, "name": self.args.display_name, "max_tokens": None})
+        self.models = models[:M.MAX_MODELS]
+        self.models_loading = False
+
+    def send_models(self):
+        if not self.models_wanted or self.models is None:
+            return
+        self.models_wanted = False
+        n = len(self.models)
+        for i, m in enumerate(self.models):
+            self.send(P.L_MODEL, P.model_entry(i, n, m["id"] == self.args.model, m["id"], m["name"]))
+
+    def _choose_model(self, model_id):
+        if not model_id.startswith("claude-"):
+            self.send(P.L_ERROR, b"Unknown model")
+            return
+        entry = next((m for m in (self.models or []) if m["id"] == model_id), None)
+        self.args.model = model_id
+        self.args.model_max_tokens = entry["max_tokens"] if entry else None
+        name = entry["name"] if entry else model_id
+        self.args.display_name = f"{name} (mock)" if self.args.mock else name
+        with self.lock:
+            self.history = flatten_history(self.history)
+        if not self.args.mock:
+            M.save_model(model_id)
+        self.send(P.L_HELLO, P.to_calc(self.args.display_name))
+        log(f"model changed to {model_id} (used from the next question)")
 
     def _reset(self):
         if self.answer.busy():
@@ -291,6 +358,7 @@ class Session:
 
     def pump_answer(self):
         """Move worker output to the calculator, respecting its receive window."""
+        self.send_models()
         if not self.streaming:
             return
         # if ACKs stop arriving, do not stall forever
@@ -351,7 +419,8 @@ def parse_args(argv=None):
     ap.add_argument("--usb-pid", type=lambda s: int(s, 16), default=None, help="hex, default: any")
     ap.add_argument("--usb-interface", type=int, default=None)
     ap.add_argument("--probe", action="store_true", help="list CASIO USB devices and exit")
-    ap.add_argument("--model", default=os.environ.get("CPCHAT_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--model", default=None,
+                    help="model id (default: the one last picked on the calculator, else claude-opus-5-5)")
     ap.add_argument("--effort", default="low", choices=["low", "medium", "high", "xhigh", "max"],
                     help="reasoning effort (low = fastest answers)")
     ap.add_argument("--max-tokens", type=int, default=16000)
@@ -365,8 +434,9 @@ def parse_args(argv=None):
     ap.add_argument("--hexdump", action="store_true", help="log every byte on the link")
     a = ap.parse_args(argv)
     a.system = open(a.system_file, encoding="utf-8").read() if a.system_file else SYSTEM_PROMPT
-    pretty = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5",
-              "claude-fable-5-2": "Fable 5.2"}
+    a.model = a.model or os.environ.get("CPCHAT_MODEL") or M.load_saved_model() or DEFAULT_MODEL
+    a.model_max_tokens = None
+    pretty = {m["id"]: m["name"] for m in M.fallback_list()}
     a.display_name = "mock bridge" if a.mock else pretty.get(a.model, a.model)
     return a
 

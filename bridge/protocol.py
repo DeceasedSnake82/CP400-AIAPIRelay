@@ -11,8 +11,16 @@ MAX_PAYLOAD = 255
 
 # calculator -> laptop
 C_HELLO, C_TEXT, C_SEND, C_NEW, C_CANCEL, C_PING, C_ACK = b"HMSNCPA"
+C_MODELS, C_MODEL = b"LO"   # request the model list / choose a model (payload: model id)
 # laptop -> calculator
 L_HELLO, L_TEXT, L_END, L_ERROR, L_PONG, L_STATUS = b"htexps"
+L_MODEL = b"l"[0]           # one list entry: index, total, flags (1 = current), id, 0, name
+
+
+def model_entry(index, total, current, model_id, name):
+    """Payload of one L_MODEL frame (fits in one frame: ids and names are short)."""
+    body = model_id.encode("ascii", "replace")[:63] + b"\0" + to_calc(name)[:40]
+    return bytes([index & 255, total & 255, 1 if current else 0]) + body
 
 
 def crc8(data, crc=0):

@@ -18,6 +18,8 @@ constexpr uint8_t C_NEW = 'N';      // start a new conversation
 constexpr uint8_t C_CANCEL = 'C';   // stop the current answer
 constexpr uint8_t C_PING = 'P';     // keep-alive
 constexpr uint8_t C_ACK = 'A';      // 2 bytes BE: reply bytes consumed since last ACK
+constexpr uint8_t C_MODELS = 'L';   // send me the model list
+constexpr uint8_t C_MODEL = 'O';    // use this model (payload: model id)
 
 // laptop -> calculator
 constexpr uint8_t L_HELLO = 'h';    // payload: model name
@@ -26,6 +28,7 @@ constexpr uint8_t L_END = 'e';      // answer finished (payload: optional note)
 constexpr uint8_t L_ERROR = 'x';    // error text (answer finished)
 constexpr uint8_t L_PONG = 'p';
 constexpr uint8_t L_STATUS = 's';   // short status text ("thinking", "searching")
+constexpr uint8_t L_MODEL = 'l';    // model list entry: index, total, flags (1 = current), id, 0, name
 
 uint8_t crc8(const uint8_t *p, int n, uint8_t crc = 0);
 

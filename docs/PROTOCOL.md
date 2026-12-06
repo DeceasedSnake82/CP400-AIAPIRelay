@@ -21,6 +21,8 @@ Decoders resync on `A5 5A` and silently drop frames with a bad CRC. Implementati
 | `C` | cancel | stop the answer being generated |
 | `P` | ping | keep-alive, every 1.5 s while connected |
 | `A` | ack | 2 bytes, big-endian: answer bytes consumed since the last ack |
+| `L` | list models | send the model list |
+| `O` | choose model | model id (ASCII). Used from the next question; the bridge answers with `h` |
 
 ## Laptop → calculator
 
@@ -32,6 +34,7 @@ Decoders resync on `A5 5A` and silently drop frames with a bad CRC. Implementati
 | `x` | error | error text. Also ends the answer |
 | `p` | pong | reply to ping |
 | `s` | status | short status while waiting ("thinking", "searching the web") |
+| `l` | model | one list entry: index, total, flags (bit 0 = in use), model id, `00`, display name (≤ 32 entries) |
 
 ## Flow control
 

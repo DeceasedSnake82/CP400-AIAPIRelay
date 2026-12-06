@@ -6,11 +6,26 @@
 // so the whole app also runs in the host simulator (calc/host).
 namespace app {
 
-enum Screen : uint8_t { CHAT, MENU, DIAG, HELP };
+enum Screen : uint8_t { CHAT, MENU, DIAG, HELP, MODELS };
 enum Reply : uint8_t { R_IDLE, R_WAITING, R_STREAMING };
 
 constexpr int INPUT_CAP = 1500;
 constexpr int HEADER_H = 54;
+
+// menu and model list geometry (shared by app.cpp and ui.cpp)
+constexpr int MENU_ITEMS = 8, MENU_TOP = 112, MENU_ROW = 48;
+constexpr int MODEL_TOP = 64, MODEL_ROW = 48, MODEL_ROWS = 8, BUTTON_Y = 466;
+
+// Models offered by the laptop bridge (kept on the heap: the app image must stay under 64 KB).
+constexpr int MAX_MODELS = 32;
+struct ModelList {
+    uint8_t total, got;
+    int8_t cur;          // index of the model in use, -1 unknown
+    bool loading;
+    char id[MAX_MODELS][40];
+    char name[MAX_MODELS][28];
+};
+extern ModelList *models;
 
 struct Layout {
     int kbTop;              // y of the keyboard (H if hidden)
@@ -62,13 +77,17 @@ struct State {
     uint32_t toastUntil;
     bool dirty;
     int menuSel;
+    int modelSel, modelTop;  // model screen: highlighted row, first visible row
 };
 
 extern State s;
 extern Layout L;
 
 void init();
+void release();
 void computeLayout();
+void openModels();
+void chooseModel(int i);
 
 // input
 void onKey(uint16_t keycode);

@@ -10,3 +10,4 @@ __pycache__/
 *.pyc
 ClaudeChat-Windows.zip
 calc/host/test_osfix
+bridge/settings.json

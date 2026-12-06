@@ -5,7 +5,9 @@ Claude Chat for the Casio fx-CP400 - Windows
 2. copy_app_to_calculator.bat copy ClaudeChat.hh3 to the calculator (USB Flash mode)
 3. install_usb_driver.bat     one time, while Claude Chat runs on the calculator
 4. run_claude.bat             start the bridge, then chat on the calculator
-   run_claude_sonnet.bat      same with the cheaper Sonnet 5.5 model
+   run_claude_sonnet.bat      same, always with the cheaper Sonnet 5.5 model
+
+Pick the model on the calculator: Menu > Model. The laptop remembers the choice.
 
 Troubleshooting
    test_link.bat              tests the cable without API calls, logs every byte
