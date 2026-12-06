@@ -1,0 +1,10 @@
+*.o
+*.elf
+*.elf.map
+*.hh3
+calc/host/cpchat_sim
+calc/host/test_core
+.deps/
+screenshots/
+__pycache__/
+*.pyc

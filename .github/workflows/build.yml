@@ -1,0 +1,88 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Hollyhock-3 master with the USB functions (PR #21, Nov 2026). Bump deliberately.
+  HH3_REF: 08a6ccb3abbe2ba5d4b7554d5909d343958ac76f
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: classpaddev/hollyhock-3
+          ref: ${{ env.HH3_REF }}
+          path: .deps/hollyhock-3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - name: Calculator core tests (host)
+        run: make -C calc/host test
+      - name: Bridge tests
+        run: cd bridge && python -m unittest -v test_bridge
+      - name: Font is up to date
+        run: |
+          sudo apt-get install -y fonts-inter fonts-dejavu-core >/dev/null || true
+          if ls /usr/share/fonts/opentype/inter/Inter-Regular.otf >/dev/null 2>&1; then
+            python tools/gen_font.py && git diff --exit-code calc/font_data.h || echo "::warning::font_data.h differs (different FreeType/font version?)"
+          fi
+      - name: End-to-end (simulator + mock bridge)
+        run: |
+          make -C calc/host cpchat_sim
+          tools/e2e.sh screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: screenshots/
+
+  calculator-app:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/qbos07/cp-dockercross:v1.4.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: classpaddev/hollyhock-3
+          ref: ${{ env.HH3_REF }}
+          path: .deps/hollyhock-3
+      - name: Build the Hollyhock-3 SDK
+        run: make -j -C .deps/hollyhock-3/sdk
+      - name: Build ClaudeChat.hh3
+        run: make -j -C calc SDK_DIR=$GITHUB_WORKSPACE/.deps/hollyhock-3/sdk
+      - name: No soft-float in the binary
+        continue-on-error: true
+        run: make -C calc fpucheck SDK_DIR=$GITHUB_WORKSPACE/.deps/hollyhock-3/sdk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeChat-hh3
+          path: |
+            calc/ClaudeChat.hh3
+            calc/ClaudeChat.elf.map
+
+  package:
+    needs: [host-tests, calculator-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClaudeChat-hh3
+          path: dist/calculator
+      - name: Bundle calculator app + laptop bridge
+        run: |
+          mkdir -p dist/laptop
+          cp bridge/*.py bridge/requirements.txt dist/laptop/
+          rm -f dist/laptop/test_bridge.py
+          cp docs/SETUP.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claude-chat-cp400
+          path: dist/

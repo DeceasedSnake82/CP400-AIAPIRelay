@@ -1,0 +1,4 @@
+anthropic>=1.0
+pyusb>=1.2
+libusb-package>=1.0   # bundles libusb (needed on Windows, handy on macOS)
+pyserial>=3.5         # only for --transport serial

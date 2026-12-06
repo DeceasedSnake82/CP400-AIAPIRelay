@@ -1,0 +1,33 @@
+# Scripted session for tools/e2e.sh (see calc/host/host_main.cpp for the commands)
+wait 1200
+shot 01_empty
+type Hello Claude! What is 2+2?
+wait 300
+shot 02_typed
+key EXE
+wait 250
+shot 03_waiting
+wait 900
+shot 04_streaming
+waitreply 20000
+wait 300
+shot 05_answer
+tap 289 28
+wait 200
+type x^2 + 3x = 10, solve it (with steps)
+key EXE
+waitreply 20000
+wait 300
+shot 06_second
+drag 160 200 420
+wait 200
+shot 07_scrolled
+tap 28 28
+wait 200
+shot 08_menu
+tap 160 300
+wait 300
+shot 09_diag
+key CLEAR
+tap 200 480
+wait 200

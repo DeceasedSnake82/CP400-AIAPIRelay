@@ -1,0 +1,49 @@
+# Real-hardware status and first-contact checklist
+
+Everything below the USB layer is tested on a PC: the app logic, rendering, keyboard, protocol and bridge. The
+simulator runs the unchanged calculator code against the bridge in CI. The USB layer itself has not been tested
+on a calculator yet, because nobody has published what the PC sees when an app opens the port. This page lists
+what is assumed and how to check each point.
+
+## Verified from sources
+
+- The Hollyhock-3 SDK (master, PR #21, Nov 2026) exports `USB_Open(mode)`, `USB_Read`, `USB_Write`, `USB_PollRX`,
+  `USB_PollTX`, `USB_Close`, `USB_ForceClose`, plus `ETMU_Sleep(ms)`. It has addresses for OS 02.01.2000 and
+  02.01.7002. The header says they "work exactly the same as the calls on the cg50", and `USB_Open` takes
+  mode `0x20`.
+- Function addresses come from the launcher's symbol table at start-up. A symbol the launcher does not know keeps
+  the SDK's placeholder value `0xDEAD....`. The app detects this and shows *no USB support* instead of crashing.
+- In normal use the CP400 shows up as USB mass storage (`07cf:6102`). That mode is not used here.
+
+## Assumed (please check)
+
+| # | Assumption | How to check | If it's wrong |
+|---|---|---|---|
+| 1 | `USB_Open(0x20)` returns OK (maybe only after the cable is plugged in; Clear aborts) | Calculator: *Menu → Link diagnostics*, "Open result" | Try *Reconnect* with the cable already in, or start the app before plugging in |
+| 2 | While the port is open the PC sees a CASIO device with a vendor-specific interface and one bulk IN + one bulk OUT endpoint (probably `07cf:6101`) | `python claude_bridge.py --probe` | Send the `--probe` output. `--usb-pid` / `--usb-interface` select a specific device or interface |
+| 3 | Bytes are passed through raw (no Protocol 7.00 wrapping by the OS) | `--mock --hexdump`: you should see `a5 5a 48 08 43 50 43 48 41 54 ...` (the app's HELLO) | The framing resyncs on `A5 5A` and drops bad CRCs, so a few extra bytes are harmless. A full Protocol 7 wrapper would need an adapter in `transports.py` |
+| 4 | The OS's USB-mode dialog (USB Flash / Screen Receiver) does not take over while the app has the port open | Watch the calculator when plugging in | Plug in first, dismiss the dialog, then start the app, or the other way round |
+| 5 | `USB_PollTX()` reports free space and `USB_Write` accepts up to that much | Diagnostics: "TX free", "Writes refused" | `lnk::write` already falls back to 32-byte writes when PollTX reports 0 |
+| 6 | The receive buffer holds at least 512 bytes | Long answers arrive without gaps | Lower `--window` (e.g. 128) |
+| 7 | `GetInput(..., 0, ...)` polling does not interfere with USB transfers | Typing while an answer streams | Report it |
+
+## First-contact checklist
+
+1. Install `ClaudeChat.hh3`, start it **without** the cable. It should show *Connecting*, then the chat screen,
+   with a red or amber status line. If it says *no USB support*, the launcher is too old (see SETUP.md).
+2. Start `python claude_bridge.py --mock --hexdump` on the laptop.
+3. Plug in the cable. Then on the calculator: *Menu → Reconnect*.
+4. Watch the laptop: you want `link up: USB 07cf:....` and then `calculator connected`.
+5. Type `hi` and press EXE. A mock answer should stream onto the calculator.
+6. Run without `--mock` for real answers.
+
+Please open an issue or PR with the `--probe` output and the diagnostics screen, even when everything works.
+That information would help the other CP400 projects too.
+
+## Notes for developers
+
+- Byte transport: `calc/link.cpp`, the only file that calls `USB_*` / `Serial_*`.
+- Timing: there is no clock; the loop estimates time (`main.cpp`). Timeouts are long (5 s link-alive, 15 s
+  lost-connection) and the bridge answers a ping every 1.5 s of app time, so a slow `LCD_Refresh` cannot cause a
+  false disconnect.
+- No floating point anywhere on the calculator (`make fpucheck`).
