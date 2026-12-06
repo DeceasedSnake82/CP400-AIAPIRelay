@@ -13,6 +13,10 @@ what is assumed and how to check each point.
   mode `0x20`.
 - Function addresses come from the launcher's symbol table at start-up. A symbol the launcher does not know keeps
   the SDK's placeholder value `0xDEAD....`. The app detects this and shows *no USB support* instead of crashing.
+- The launcher copies an app to `0x8CFF0000` and RAM ends at `0x8D000000`, so code, constants and variables
+  must fit in 64 KB. (The first build was 135 KB: on the calculator everything past 64 KB read as zero, so no
+  text or key labels appeared.) The fonts are now compressed and unpacked to the heap, the chat history is on
+  the heap, and `make` fails if the image grows past 64 KB.
 - In normal use the CP400 shows up as USB mass storage (`07cf:6102`). That mode is not used here.
 
 ## Assumed (please check)
