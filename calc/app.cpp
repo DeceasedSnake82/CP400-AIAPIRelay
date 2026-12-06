@@ -361,7 +361,7 @@ void onTouch(int dir, int x, int y) {
         if (sy < HEADER_H) {
             if (inRect(sx, sy, 0, 0, 56, HEADER_H)) { s.screen = MENU; s.menuSel = 0; }
             else if (inRect(sx, sy, 264, 0, 56, HEADER_H)) newChat();
-            else if (!s.connected) s.wantConnect = true;  // tap the status line to reconnect
+            else if (lnk::state != lnk::OPEN) s.wantConnect = true;  // tap the status line to reconnect
             return;
         }
         if (sy >= L.inputTop && sy < L.inputTop + L.inputH) {
@@ -369,7 +369,7 @@ void onTouch(int dir, int x, int y) {
             else if (!s.kbVisible) s.kbVisible = true;
             return;
         }
-        if (s.touchInChat && !s.connected && chat::count == 0) s.wantConnect = true;
+        if (s.touchInChat && lnk::state != lnk::OPEN && chat::count == 0) s.wantConnect = true;
     }
 }
 
